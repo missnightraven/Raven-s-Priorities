@@ -171,6 +171,7 @@ svg.i{display:block;width:22px;height:22px;flex:none}
 .wchips{display:flex;flex-wrap:wrap;gap:6px}
 .wchip{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:7px 12px;border-radius:10px;border:1px solid var(--ink);background:var(--card);font-size:15px;font-family:var(--display);overflow-wrap:anywhere;text-align:left}
 .wchip.ant{border-style:dashed}
+.wchip.plain{background:var(--soft);border-color:#b9b9c0}
 .wchip.add{font-family:var(--body);font-size:14px;border-style:dashed;color:var(--muted);border-color:var(--muted)}
 .wls{display:flex;flex-direction:column;gap:8px}
 .wl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:start;width:100%;text-align:left;padding:9px 10px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
@@ -885,7 +886,7 @@ function linksOf(id){return st.data.wlinks.filter(l=>l.a===id||l.b===id).map(l=>
 function hlq(text,qq){const t=String(text||''),i=nrm(t).indexOf(qq);if(!qq||i<0)return null;const a=Math.max(0,i-40),b=Math.min(t.length,i+qq.length+70);
   return (a>0?'…':'')+esc(t.slice(a,i))+'<mark>'+esc(t.slice(i,i+qq.length))+'</mark>'+esc(t.slice(i+qq.length,b))+(b<t.length?'…':'')}
 function wordRow(x,qq){
-  const L=linksOf(x.id),names=t=>L.filter(l=>l.t===t).map(l=>wById(l.w)).sort(byEn).map(w=>w.en).join(', ');
+  const L=linksOf(x.id),names=t=>[...L.filter(l=>l.t===t).map(l=>wById(l.w).en),...(x.extra||[]).filter(p=>p.t===t).map(p=>p.en)].sort((a,b)=>nrm(a).localeCompare(nrm(b),'en')).join(', ');
   const syn=names('syn'),ant=names('ant');
   const en=(qq&&x.en.length<80&&hlq(x.en,qq))||esc(x.en),ru=x.ru?((qq&&hlq(x.ru,qq))||esc(x.ru)):'';
   const inDesc=qq&&!nrm(x.en).includes(qq)&&!nrm(x.ru).includes(qq)?hlq(wText(x),qq):null;
@@ -897,7 +898,7 @@ function wordsListHtml(){
   const qq=nrm(st.wq.trim());
   if(qq){
     const rank=x=>nrm(x.en).startsWith(qq)?0:nrm(x.en).includes(qq)?1:nrm(x.ru).includes(qq)?2:3;
-    const res=st.data.words.filter(x=>nrm(x.en+'\n'+(x.ru||'')+'\n'+wText(x)+'\n'+(x.source||'')).includes(qq)).sort((a,b)=>rank(a)-rank(b)||byEn(a,b)).slice(0,80);
+    const res=st.data.words.filter(x=>nrm(x.en+'\n'+(x.ru||'')+'\n'+wText(x)+'\n'+(x.source||'')+'\n'+(x.extra||[]).map(p=>p.en+' '+(p.note||'')).join('\n')).includes(qq)).sort((a,b)=>rank(a)-rank(b)||byEn(a,b)).slice(0,80);
     const add='<button class="btn ghost" data-act="new-word-q">+ Добавить «'+esc(st.wq.trim())+'»</button>',cyr=/[а-я]/.test(qq);
     if(!res.length)return '<div class="empty">Такого слова пока нет.</div>'+add;
     return '<div class="stack" style="gap:8px">'+res.map(x=>wordRow(x,qq)).join('')+(cyr||res.some(x=>nrm(x.en)===qq)?'':add)+'</div>';
@@ -915,14 +916,14 @@ function vWords(){
    '<div class="seg">'+[['abc','По алфавиту'],['new','Новые сверху']].map(x=>'<button class="'+(st.wsort===x[0]?'on':'')+'" data-act="wsort" data-s="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>'+
    '<div id="wresults">'+wordsListHtml()+'</div></div>';
 }
-function chipsRead(L,t,label){
-  const ls=L.filter(l=>l.t===t).map(l=>({...l,x:wById(l.w)})).sort((a,b)=>byEn(a.x,b.x));if(!ls.length)return '';
-  return '<div><div class="wlbl">'+label+'</div><div class="wls">'+ls.map(l=>'<div class="wl"><button class="wchip'+(t==='ant'?' ant':'')+'" lang="en" data-act="goto-word" data-id="'+l.x.id+'">'+esc(l.x.en)+'</button>'+(l.note?'<span class="wn">'+esc(l.note)+'</span>':'<span></span>')+'</div>').join('')+'</div></div>';
+function chipsRead(L,t,label,extra){
+  const ls=[...L.filter(l=>l.t===t).map(l=>({...l,name:wById(l.w).en})),...(extra||[]).filter(p=>p.t===t).map(p=>({...p,name:p.en,plain:1}))].sort((a,b)=>nrm(a.name).localeCompare(nrm(b.name),'en'));if(!ls.length)return '';
+  return '<div><div class="wlbl">'+label+'</div><div class="wls">'+ls.map(l=>'<div class="wl">'+(l.plain?'<span class="wchip plain'+(t==='ant'?' ant':'')+'" lang="en">'+esc(l.name)+'</span>':'<button class="wchip'+(t==='ant'?' ant':'')+'" lang="en" data-act="goto-word" data-id="'+l.w+'">'+esc(l.name)+'</button>')+(l.note?'<span class="wn">'+esc(l.note)+'</span>':'<span></span>')+'</div>').join('')+'</div></div>';
 }
-const lkName=l=>l.stub?l.en:(wById(l.w)||{}).en||'';
+const lkName=l=>l.stub||l.plain?l.en:(wById(l.w)||{}).en||'';
 function chipsEdit(t,label){
   const ls=st.edit.links.filter(l=>l.t===t).sort((a,b)=>nrm(lkName(a)).localeCompare(nrm(lkName(b)),'en'));
-  return '<div><div class="wlbl">'+label+'</div><div class="wls">'+ls.map(l=>'<button type="button" class="wl" data-act="lk-open" data-w="'+l.w+'" aria-label="Связь с '+esc(lkName(l))+': заметка о разнице"><span class="wchip'+(t==='ant'?' ant':'')+'" lang="en">'+esc(lkName(l))+'</span>'+
+  return '<div><div class="wlbl">'+label+'</div><div class="wls">'+ls.map(l=>'<button type="button" class="wl" data-act="lk-open" data-w="'+l.w+'" aria-label="Связь с '+esc(lkName(l))+': заметка о разнице"><span class="wchip'+(l.plain?' plain':'')+(t==='ant'?' ant':'')+'" lang="en">'+esc(lkName(l))+'</span>'+
     (l.note?'<span class="wn">'+esc(l.note)+'</span>':'<span class="wn e">+ разница в употреблении</span>')+'</button>').join('')+
    '<button type="button" class="wl add" data-act="lk-add" data-t="'+t+'">+ Добавить '+(t==='syn'?'синоним':'антоним')+'</button></div></div>';
 }
@@ -930,8 +931,8 @@ function noteSheet(w){
   const e=st.edit,l=e&&e.links.find(x=>x.w===w);if(!l)return;
   openSheet({kind:'lkn',w,id:w},head('<span lang="en">'+esc(e.en.trim()||'…')+' '+(l.t==='syn'?'≈':'≠')+' '+esc(lkName(l))+'</span>')+
    '<div class="f"><label for="lk-note">Разница в употреблении</label><textarea id="lk-note" rows="3" placeholder="'+(l.t==='syn'?'Например: stunning сильнее, про ошеломляющее впечатление':'Например: hideous очень сильное, мягче — ugly')+'">'+esc(l.note||'')+'</textarea>'+
-   '<div class="cap" style="margin-top:6px">Заметка видна в обеих карточках — у «'+esc(e.en.trim()||'этого слова')+'» и у «'+esc(lkName(l))+'».</div></div>'+
-   '<button class="btn pri" data-act="lk-note-save">Сохранить</button><button class="btn del" data-act="lk-del" data-w="'+l.w+'">Убрать связь</button>');
+   (l.plain?'<div class="cap" style="margin-top:6px">«'+esc(l.en)+'» — просто слово, его нет в словаре. Заметка хранится в этой карточке.</div></div>':'<div class="cap" style="margin-top:6px">Заметка видна в обеих карточках — у «'+esc(e.en.trim()||'этого слова')+'» и у «'+esc(lkName(l))+'».</div></div>')+
+   '<button class="btn pri" data-act="lk-note-save">Сохранить</button>'+(l.plain?'<button class="btn ghost" data-act="lk-promote">Сделать карточкой в словаре</button>':'')+'<button class="btn del" data-act="lk-del" data-w="'+l.w+'">Убрать связь</button>');
   setTimeout(()=>{const t=document.getElementById('lk-note');if(t){t.focus();t.setSelectionRange(t.value.length,t.value.length)}},60);
 }
 function vWord(x){
@@ -944,7 +945,7 @@ function vWord(x){
      (x.ru?'<div><div class="wlbl">Русский</div><div class="wru">'+esc(x.ru)+'</div></div>':'')+
      ((x.blocks||[]).length?'<div class="stack" style="gap:8px"><div class="wlbl" style="margin:0">Описание</div>'+x.blocks.map(b=>b.t==='img'?imgHtml(b.f,1):'<div class="ntext">'+linkify(esc(b.v))+'</div>').join('')+'</div>':'')+
      (src?'<div><div class="wlbl">Источник</div><div class="nsrc">'+(isUrl(src)?'<a href="'+esc(src.trim())+'" target="_blank" rel="noopener">'+esc(src.trim().replace(/^https?:\/\//,'').slice(0,60))+' ↗</a>':esc(src))+'</div></div>':'')+
-     chipsRead(L,'syn','Синонимы ≈')+chipsRead(L,'ant','Антонимы ≠')+
+     chipsRead(L,'syn','Синонимы ≈',x.extra)+chipsRead(L,'ant','Антонимы ≠',x.extra)+
      '</article>';
   }
   return '<div class="top"><button class="ib" data-act="wback" aria-label="Назад">'+ico('left')+'</button><h1>'+(e.exists?'Слово':'Новое слово')+'</h1><button class="btn-done" data-act="word-done">Готово</button></div><div class="art">'+
@@ -958,7 +959,7 @@ function vWord(x){
    '</div>';
 }
 function startWordEdit(x,preset){
-  st.edit=x?{kind:'word',id:x.id,exists:1,en:x.en||'',ru:x.ru||'',source:x.source||'',blocks:JSON.parse(JSON.stringify(x.blocks||[])),links:linksOf(x.id)}
+  st.edit=x?{kind:'word',id:x.id,exists:1,en:x.en||'',ru:x.ru||'',source:x.source||'',blocks:JSON.parse(JSON.stringify(x.blocks||[])),links:[...linksOf(x.id),...(x.extra||[]).map(p=>({w:'p'+newId(),t:p.t,en:p.en,note:p.note||'',plain:1}))]}
     :{kind:'word',id:newId(),exists:0,en:preset||'',ru:'',source:'',blocks:[],links:[]};
 }
 /* several changes at once: one render, one save, one sync */
@@ -978,8 +979,8 @@ async function saveWord(){
   const now=Date.now(),ex=wById(e.id),ops=[];
   st.word=e.id;
   for(const l of e.links)if(l.stub&&!wById(l.w))ops.push(['put','words',l.w,{en:l.en,ru:'',blocks:[],source:'',n:now}]);
-  ops.push(['put','words',e.id,{en:en||'(без слова)',ru,blocks,source,n:ex?.n??now}]);
-  const want=new Map(e.links.map(l=>[lkey(e.id,l.w),l]));
+  ops.push(['put','words',e.id,{en:en||'(без слова)',ru,blocks,source,extra:e.links.filter(l=>l.plain).map(l=>({en:l.en,t:l.t,note:(l.note||'').trim()})),n:ex?.n??now}]);
+  const want=new Map(e.links.filter(l=>!l.plain).map(l=>[lkey(e.id,l.w),l]));
   for(const l of st.data.wlinks)if((l.a===e.id||l.b===e.id)&&!want.has(l.id))ops.push(['del','wlinks',l.id]);
   for(const[k,l]of want){const cur=st.data.wlinks.find(y=>y.id===k);const note=(l.note||'').trim();if(!cur||cur.t!==l.t||(cur.note||'')!==note){const[a,b]=k.split('~');ops.push(['put','wlinks',k,{a,b,t:l.t,note}])}}
   await commit(ops);
@@ -995,8 +996,8 @@ function lkRes(q){
   let list=st.data.words.filter(x=>!taken.has(x.id));
   if(qq)list=list.filter(x=>nrm(x.en+'\n'+(x.ru||'')).includes(qq)).sort((a,b)=>(nrm(a.en).startsWith(qq)?0:1)-(nrm(b.en).startsWith(qq)?0:1)||byEn(a,b));else list.sort(byEn);
   let h=list.slice(0,60).map(x=>'<button class="nrow wrow" data-act="lk-pick" data-w="'+x.id+'"><span class="en" lang="en">'+esc(x.en)+'</span>'+(x.ru?'<span class="ru">'+esc(x.ru)+'</span>':'')+'</button>').join('');
-  const exists=qq&&(st.data.words.some(x=>nrm(x.en)===qq)||e.links.some(l=>l.stub&&nrm(l.en)===qq)||nrm(e.en)===qq);
-  if(qq&&!exists)h='<button class="btn ghost" data-act="lk-new">+ Новое слово «'+esc(q.trim())+'»</button><div class="cap">Создастся пустая карточка, заполните её потом.</div>'+h;
+  const exists=qq&&(st.data.words.some(x=>nrm(x.en)===qq)||e.links.some(l=>(l.stub||l.plain)&&nrm(l.en)===qq)||nrm(e.en)===qq);
+  if(qq&&!exists)h='<button class="btn pri" data-act="lk-plain">+ «'+esc(q.trim())+'» просто словом</button><button class="btn ghost" data-act="lk-new">+ «'+esc(q.trim())+'» новой карточкой в словаре</button><div class="cap">Просто слово остаётся только в этой карточке. Карточка появится в словаре пустой, её можно заполнить потом.</div>'+(h?'<div class="cap" style="margin-top:6px">Из словаря</div>'+h:'');
   if(!h)h='<div class="empty">'+(qq?'Это слово уже связано.':'Других слов пока нет. Начните вводить — слово создастся.')+'</div>';
   return h;
 }
@@ -1113,6 +1114,8 @@ document.addEventListener('click',e=>{
    case 'wsort':st.wsort=b.dataset.s;render();break;
    case 'lk-add':linkSheet(b.dataset.t);break;
    case 'lk-pick':{const t=sheet&&sheet.t;if(st.edit&&t)st.edit.links.push({w:b.dataset.w,t});closeSheet();render();break}
+   case 'lk-plain':{const t=sheet&&sheet.t,q=val('lk-q');if(st.edit&&t&&q)st.edit.links.push({w:'p'+newId(),t,en:q,note:'',plain:1});closeSheet();render();break}
+   case 'lk-promote':{const l=st.edit&&sheet&&st.edit.links.find(x=>x.w===sheet.w);if(l){l.note=val('lk-note');const dup=st.data.words.find(x=>nrm(x.en)===nrm(l.en));delete l.plain;if(dup)l.w=dup.id;else{l.w=newId();l.stub=1}}closeSheet();render();toast('Карточка появится после «Готово»');break}
    case 'lk-new':{const t=sheet&&sheet.t,q=val('lk-q');if(st.edit&&t&&q)st.edit.links.push({w:newId(),t,en:q,stub:1});closeSheet();render();break}
    case 'lk-del':if(st.edit)st.edit.links=st.edit.links.filter(l=>l.w!==b.dataset.w);closeSheet();render();break;
    case 'lk-open':noteSheet(b.dataset.w);break;
