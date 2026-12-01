@@ -72,6 +72,10 @@ svg.i{display:block;width:22px;height:22px;flex:none}
 .lchip .ck{width:22px;height:22px;border-radius:7px;border:1.5px solid currentColor;display:flex;align-items:center;justify-content:center;flex:none;opacity:.8}
 .lchip .ck svg{width:15px;height:15px}
 .sq{width:6px;height:6px;border-radius:1.5px}
+.ldone{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 14px;border:1px solid var(--ink);border-radius:12px;background:var(--card);font-size:15px}
+.ldone .bx{width:24px;height:24px;border-radius:7px;border:1.5px solid currentColor;display:flex;align-items:center;justify-content:center;flex:none}
+.ldone .bx svg{width:16px;height:16px}
+.lmeta{font-family:var(--display);font-size:13px;color:var(--muted);margin-top:-6px}
 .task .dt{font-size:13px;font-family:var(--display);opacity:.85}
 .task .dt b{font-weight:700}
 .empty{padding:18px 12px;text-align:center;color:var(--muted);font-size:14px;background:var(--card);border-radius:12px}
@@ -358,12 +362,55 @@ const tasksOf=sid=>st.data.lessons.filter(l=>l.subjectId===sid).sort((a,b)=>(a.d
 const lesDate=l=>{if(!l.date&&!l.dur)return '';const d=l.date?(l.date===today()?'<b>Сегодня</b>':esc(DOW[m0(parse(l.date))]+', '+parse(l.date).getDate()+' '+MONG[parse(l.date).getMonth()])):'';return d+(d&&l.dur?' · ':'')+(l.dur?durTxt(l.dur):'')};
 function nextLesson(sid){return tasksOf(sid).find(l=>!l.done)}
 function vLessons(){
+  if(st.edit&&st.edit.kind==='les')return vLesson(null);
+  if(st.les){const l=st.data.lessons.find(x=>x.id===st.les);if(l&&st.data.subjects.some(s=>s.id===l.subjectId))return vLesson(l);st.les=null}
   if(st.subj){const s=st.data.subjects.find(x=>x.id===st.subj);if(s)return vSubject(s);st.subj=null}
   const list=[...st.data.subjects].sort((a,b)=>(a.order??0)-(b.order??0));
-  return '<div class="top"><h1>Уроки</h1><button class="ib" data-act="new-subj" aria-label="Добавить предмет">'+ico('plus')+'</button></div><div class="stack"><div class="cap">Предметы</div>'+
+  if(st.reorder)return '<div class="top"><h1>Порядок предметов</h1><button class="btn-done" data-act="reorder-done">Готово</button></div>'+
+   '<div class="note" style="text-align:left;margin-bottom:8px">Перетаскивайте предметы за значок справа. Когда закончите, нажмите «Готово».</div><div class="stack" id="rlist" data-col="subjects">'+
+   list.map(f=>{const c=f.color||P[3];return '<div class="subj rrow" data-id="'+f.id+'" style="background:'+esc(c)+';color:'+onC(c)+'"><span class="ico">'+subjIcon(f)+'</span><span class="txt"><span class="nm">'+esc(f.name)+'</span></span><span class="grip" aria-label="Перетащить: '+esc(f.name)+'" role="button" tabindex="0">'+ico('grip')+'</span></div>'}).join('')+'</div>';
+  return '<div class="top"><h1>Уроки</h1>'+(list.length>1?'<button class="ib" data-act="reorder" aria-label="Изменить порядок предметов">'+ico('pencil')+'</button>':'')+'<button class="ib" data-act="new-subj" aria-label="Добавить предмет">'+ico('plus')+'</button></div><div class="stack"><div class="cap">Предметы</div>'+
   (list.length?list.map(s=>{const n=nextLesson(s.id),c=s.color||P[3];return '<button class="subj" style="background:'+esc(c)+';color:'+onC(c)+'" data-act="open-subj" data-id="'+s.id+'" data-hold="edit-subj"><span class="ico">'+subjIcon(s)+'</span><span class="txt"><span class="nm">'+esc(s.name)+'</span><span class="sub">'+(n?'Дальше: '+esc(n.topic):(tasksOf(s.id).length?'Все задания выполнены':'Заданий пока нет'))+'</span></span>'+ico('right')+'</button>'}).join('')+'<div class="note">Удерживайте предмет, чтобы изменить его</div>'
   :'<div class="empty">Добавьте первый предмет кнопкой «+»: например, математику или физику.</div>')+
   '<label class="btn" for="lesimport" style="border:1px dashed var(--ink);margin-top:6px">Импорт заданий из файла</label><input id="lesimport" type="file" accept=".json,application/json" hidden></div>';
+}
+/* a lesson is a page like a note in «Интересы»: read mode, pencil -> edit mode, saved on «Готово» or «назад» */
+const lesBlocks=l=>l.blocks&&l.blocks.length?l.blocks:(l.desc?[{t:'text',v:l.desc}]:[]);
+function vLesson(l){
+  const e=st.edit&&st.edit.kind==='les'?st.edit:null,cur=e||l,s=st.data.subjects.find(x=>x.id===cur.subjectId)||{name:'Уроки'},c=s.color||P[3];
+  const top='<div class="top"><button class="ib" data-act="lback" aria-label="Назад">'+ico('left')+'</button><h1>'+esc(s.name)+'</h1>'+(e?'<button class="btn-done" data-act="les-save">Готово</button>':'<button class="ib" data-act="les-edit" aria-label="Изменить задание">'+ico('pencil')+'</button>')+'</div>';
+  if(!e){
+    const src=(l.material||'').trim(),d=!!l.done,bl=lesBlocks(l);
+    return top+'<article class="art"><h2 class="ntitle">'+esc(l.topic)+'</h2>'+(lesDate(l)?'<div class="lmeta">'+lesDate(l)+'</div>':'')+
+     '<button class="ldone" data-act="les-toggle" aria-pressed="'+d+'" style="'+(d?'background:'+esc(c)+';color:'+onC(c)+';border-color:'+esc(c):'')+'"><span class="bx">'+(d?ico('check'):'')+'</span>'+(d?'Выполнено':'Отметить выполненным')+'</button>'+
+     (bl.length?'<div class="stack" style="gap:8px"><div class="wlbl" style="margin:0">Описание</div>'+bl.map(b=>b.t==='img'?imgHtml(b.f,1):'<div class="ntext">'+linkify(esc(b.v))+'</div>').join('')+'</div>':'')+
+     (src?'<div><div class="wlbl">Источник информации</div><div class="nsrc">'+(isUrl(src)?'<a href="'+esc(src)+'" target="_blank" rel="noopener">'+esc(src.replace(/^https?:\/\//,'').slice(0,60))+' ↗</a>':linkify(esc(src)))+'</div></div>':'')+
+     (l.stop?'<div><div class="wlbl">Дополнительно</div><div class="ntext">'+linkify(esc(l.stop))+'</div></div>':'')+
+     '</article>';
+  }
+  return top+'<div class="art">'+
+   '<div class="f"><label for="le-topic">Наименование</label><input id="le-topic" value="'+esc(e.topic)+'" placeholder="Определитель матрицы"></div>'+
+   '<div class="row2 f"><div><label for="le-date">Дата в «Плане»</label><input id="le-date" type="date" value="'+esc(e.date)+'"></div><div><label for="le-dur">Длительность, мин</label><input id="le-dur" inputmode="numeric" class="mono" value="'+esc(e.dur)+'" placeholder="45"></div></div>'+
+   '<div class="stack" style="gap:6px"><div class="edbar"><span class="cap" id="n-body-l">Описание</span><label for="inlimg">Фото в текст из галереи</label><input id="inlimg" type="file" accept="image/*" hidden></div>'+
+   '<div id="n-body" class="editor" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="n-body-l" data-ph="Что нужно сделать, по шагам. Можно вставить скопированную картинку">'+blocksToHtml(e.blocks)+'</div></div>'+
+   '<div class="f"><label for="le-mat">Источник информации</label><input id="le-mat" value="'+esc(e.material)+'" placeholder="Учебник, стр. 42 или https://…" autocapitalize="off"></div>'+
+   '<div class="f"><label for="le-stop">Дополнительно</label><textarea id="le-stop" rows="3" placeholder="Заметки, вопросы, что получилось">'+esc(e.stop)+'</textarea></div>'+
+   (e.id?'<button class="btn del" data-act="les-del">Удалить задание</button>':'')+
+   '</div>';
+}
+function startLesEdit(l,sid){
+  st.edit=l?{kind:'les',id:l.id,subjectId:l.subjectId,topic:l.topic||'',date:l.date||'',dur:l.dur||'',material:l.material||'',stop:l.stop||'',blocks:JSON.parse(JSON.stringify(lesBlocks(l)))}
+    :{kind:'les',id:null,subjectId:sid,topic:'',date:'',dur:'',material:'',stop:'',blocks:[]};
+}
+async function saveLes(){
+  syncDraft();const e=st.edit;if(!e||e.kind!=='les')return;
+  st.edit=null;
+  const blocks=e.blocks.filter(b=>b.t!=='text'||b.v.trim()),topic=e.topic.trim();
+  if(!topic&&!blocks.length&&!e.material.trim()&&!e.stop.trim()){if(!e.id)st.les=null;return}
+  const id=e.id||newId(),ex=st.data.lessons.find(x=>x.id===id),sid=e.subjectId;
+  const nn=ex&&ex.n!=null?ex.n:Math.max(0,...st.data.lessons.filter(x=>x.subjectId===sid).map(x=>x.n??0))+1;
+  st.les=id;
+  await put('lessons',id,{...(ex||{}),subjectId:sid,topic:topic||'Без названия',desc:blocks.filter(b=>b.t==='text').map(b=>b.v).join('\n'),blocks,material:e.material.trim(),stop:e.stop.trim(),date:e.date,dur:parseInt(e.dur)||null,done:!!(ex&&ex.done),n:nn});
 }
 function weekLabel(d){const ws=weekStart(parse(d)),we=addD(ws,6);return 'Неделя '+ws.getDate()+(ws.getMonth()!==we.getMonth()?' '+MONG[ws.getMonth()]:'')+'–'+we.getDate()+' '+MONG[we.getMonth()]}
 function vSubject(s){
@@ -432,6 +479,7 @@ function render(){
   if(!ready)h+='<div class="note" style="margin-top:10px">Загружаю данные…</div>';
   if(st.offline)h='<div class="note" style="margin:10px 0">Память телефона недоступна, изменения не сохранятся. Не открывайте приложение в режиме «Частный доступ».</div>'+h;
   app.innerHTML=h;
+  app.querySelectorAll('textarea').forEach(grow);
   if(st.view==='settings'&&(st.bgTab||st.cfg.bgMode)==='color')setColor('bg',st.bgDraft||st.cfg.bgColor||'#FFFFFF','init');
   [['plan','calendar','План'],['lessons','school','Уроки'],['interests','bookmark','Интересы'],['words','words','Слова'],['money','wallet','Траты']].forEach(([v,i,t])=>{const b=document.getElementById('nav-'+v);b.innerHTML=ico(i)+t;b.classList.toggle('on',st.view===v||(v==='plan'&&st.view==='settings'));b.setAttribute('aria-current',st.view===v?'page':'false')});
   applyBg();
@@ -693,7 +741,7 @@ function noteRow(x,sub){
 function foldersHtml(){
   const list=[...st.data.ifolders].sort((a,b)=>(a.order??0)-(b.order??0));
   if(!list.length)return '<div class="empty">Создайте первую папку кнопкой «+».</div>';
-  if(st.reorder)return '<div class="note" style="text-align:left;margin-bottom:8px">Перетаскивайте папки за значок справа. Когда закончите, нажмите «Готово».</div><div class="stack" id="rlist">'+list.map(f=>{const c=f.color||P[3];
+  if(st.reorder)return '<div class="note" style="text-align:left;margin-bottom:8px">Перетаскивайте папки за значок справа. Когда закончите, нажмите «Готово».</div><div class="stack" id="rlist" data-col="ifolders">'+list.map(f=>{const c=f.color||P[3];
     return '<div class="subj rrow" data-id="'+f.id+'" style="background:'+esc(c)+';color:'+onC(c)+'"><span class="ico">'+subjIcon(f)+'</span><span class="txt"><span class="nm">'+esc(f.name)+'</span></span><span class="grip" aria-label="Перетащить: '+esc(f.name)+'" role="button" tabindex="0">'+ico('grip')+'</span></div>'}).join('')+'</div>';
   return '<div class="stack">'+list.map(f=>{const c=f.color||P[3],k=notesOf(f.id).length;
     return '<button class="subj" style="background:'+esc(c)+';color:'+onC(c)+'" data-act="open-folder" data-id="'+f.id+'" data-hold="fold"><span class="ico">'+subjIcon(f)+'</span><span class="txt"><span class="nm">'+esc(f.name)+'</span><span class="sub">'+(k?k+' '+(k%10===1&&k%100!==11?'запись':(k%10>=2&&k%10<=4&&(k%100<10||k%100>=20))?'записи':'записей'):'Пусто')+'</span></span>'+ico('right')+'</button>'}).join('')+
@@ -769,7 +817,8 @@ function editorToBlocks(el){
   };
   walk(el);flush();return out;
 }
-function syncDraft(){const ed=document.getElementById('n-body');if(ed&&st.edit)st.edit.blocks=editorToBlocks(ed)}
+function syncDraft(){const ed=document.getElementById('n-body');if(ed&&st.edit)st.edit.blocks=editorToBlocks(ed);
+  if(st.edit&&st.edit.kind==='les')for(const[k,f]of[['le-topic','topic'],['le-date','date'],['le-dur','dur'],['le-mat','material'],['le-stop','stop']]){const x=document.getElementById(k);if(x)st.edit[f]=x.value}}
 let edRange=null;
 document.addEventListener('selectionchange',()=>{const ed=document.getElementById('n-body'),sel=window.getSelection();if(ed&&sel&&sel.rangeCount&&ed.contains(sel.anchorNode))edRange=sel.getRangeAt(0).cloneRange()});
 function insertAtCaret(node){
@@ -797,6 +846,7 @@ document.addEventListener('paste',e=>{
 });
 async function saveNote(){
   if(st.edit&&st.edit.kind==='word')return saveWord();
+  if(st.edit&&st.edit.kind==='les')return saveLes();
   syncDraft();const e=st.edit;if(!e)return;
   const blocks=e.blocks.filter(b=>b.t!=='text'||b.v.trim());
   st.edit=null;
@@ -954,7 +1004,7 @@ function lkRes(q){
 let up=new Set(),blobBusy=false;const pendingBlob=new Set();
 const ghFile=id=>'https://api.github.com/repos/'+encodeURIComponent(st.sync.owner)+'/'+encodeURIComponent(st.sync.repo)+'/contents/files/'+encodeURIComponent(id);
 async function saveUp(){try{await IDB.set('kv','up',[...up])}catch(e){}}
-function noteBlobs(){const ids=[];for(const x of st.data.words)for(const b of x.blocks||[])if(b.t==='img')ids.push(b.f);for(const x of st.data.notes){for(const b of x.blocks||[])if(b.t==='img')ids.push(b.f);for(const p of x.photos||[])ids.push(p.f);for(const m of x.files||[])if(!(m.size>95e6))ids.push(m.f)}return ids}
+function noteBlobs(){const ids=[];for(const x of st.data.lessons)for(const b of x.blocks||[])if(b.t==='img')ids.push(b.f);for(const x of st.data.words)for(const b of x.blocks||[])if(b.t==='img')ids.push(b.f);for(const x of st.data.notes){for(const b of x.blocks||[])if(b.t==='img')ids.push(b.f);for(const p of x.photos||[])ids.push(p.f);for(const m of x.files||[])if(!(m.size>95e6))ids.push(m.f)}return ids}
 async function blobSync(){
   if(!st.sync.token||blobBusy)return;
   blobBusy=true;
@@ -985,7 +1035,7 @@ async function getBlob(id){
 async function ensureBlob(id){
   if(URLS[id]||pendingBlob.has(id)||!st.sync.token)return;
   pendingBlob.add(id);
-  try{const b=await getBlob(id);if(b){URLS[id]=URL.createObjectURL(b);if(st.view==='interests'||st.view==='words')render()}}catch(e){}
+  try{const b=await getBlob(id);if(b){URLS[id]=URL.createObjectURL(b);if(st.view==='interests'||st.view==='words'||st.view==='lessons')render()}}catch(e){}
   finally{pendingBlob.delete(id)}
 }
 async function fileAction(i,mode){
@@ -1026,8 +1076,9 @@ async function endDrag(e){
   if(!drag||(e&&e.pointerId!==drag.id))return;
   drag.row.classList.remove('drag');drag=null;
   const ids=[...document.querySelectorAll('#rlist .rrow')].map(r=>r.dataset.id);let changed=false;
+  const col=(document.getElementById('rlist')||{dataset:{}}).dataset.col||'ifolders';
   const now=Date.now();
-  ids.forEach((id,i)=>{const f=st.data.ifolders.find(x=>x.id===id);if(f&&f.order!==i){f.order=i;f.u=now;changed=true}});
+  ids.forEach((id,i)=>{const f=st.data[col].find(x=>x.id===id);if(f&&f.order!==i){f.order=i;f.u=now;changed=true}});
   if(changed){await persist();scheduleSync()}
 }
 document.addEventListener('pointerup',endDrag);document.addEventListener('pointercancel',endDrag);
@@ -1049,7 +1100,7 @@ document.addEventListener('click',e=>{
   if(held&&b.dataset.hold){held=false;return}
   const c=parse(st.cur);
   switch(a){
-   case 'view':{const was=st.view;if(st.edit)saveNote();st.view=b.dataset.v;if(st.view==='lessons'&&was==='lessons')st.subj=null;if(st.view==='interests'&&was==='interests'){st.ifolder=null;st.note=null}if(st.view==='words'&&was==='words'){st.word=null;st.wstack=[]}st.reorder=false;}window.scrollTo(0,0);render();break;
+   case 'view':{const was=st.view;if(st.edit)saveNote();st.view=b.dataset.v;if(st.view==='lessons'&&was==='lessons'){st.subj=null;st.les=null}st.lesBack=null;if(st.view==='interests'&&was==='interests'){st.ifolder=null;st.note=null}if(st.view==='words'&&was==='words'){st.word=null;st.wstack=[]}st.reorder=false;}window.scrollTo(0,0);render();break;
    case 'new-word':st.wstack=[];st.word=null;startWordEdit(null);window.scrollTo(0,0);render();setTimeout(()=>{const i=document.getElementById('w-en');if(i)i.focus()},50);break;
    case 'new-word-q':{const q=st.wq.trim();st.wstack=[];st.word=null;startWordEdit(null,/[а-яё]/i.test(q)?'':q);if(/[а-яё]/i.test(q))st.edit.ru=q}st.wq='';window.scrollTo(0,0);render();break;
    case 'open-word':st.wstack=[];st.word=b.dataset.id;st.edit=null;window.scrollTo(0,0);render();break;
@@ -1107,11 +1158,16 @@ document.addEventListener('click',e=>{
    case 'edit-subj':{const x=st.data.subjects.find(s=>s.id===b.dataset.id);if(x)subjSheet(x);break}
    case 'itab':sheet.itab=b.dataset.t;b.parentNode.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));document.getElementById('ipack').hidden=sheet.itab!=='pack';document.getElementById('iphoto').hidden=sheet.itab!=='photo';updThumb();break;
    case 'icon':sheet.icon=b.dataset.k;sheet.itab='pack';document.querySelectorAll('#ipack button').forEach(x=>x.classList.toggle('on',x===b));updThumb();break;
-   case 'plan-les':{const l=st.data.lessons.find(x=>x.id===b.dataset.id);if(l)lesSheet(l);break}
+   case 'plan-les':{const l=st.data.lessons.find(x=>x.id===b.dataset.id);if(l){st.view='lessons';st.subj=l.subjectId;st.les=l.id;st.edit=null;st.lesBack='plan';window.scrollTo(0,0);render()}break}
+   case 'lback':saveLes().then(()=>{st.les=null;if(st.lesBack==='plan'){st.view='plan';st.lesBack=null}window.scrollTo(0,0);render()});break;
+   case 'les-edit':{const l=st.data.lessons.find(x=>x.id===st.les);if(l){startLesEdit(l);render()}break}
+   case 'les-save':saveLes().then(()=>{window.scrollTo(0,0);render()});break;
+   case 'les-toggle':{const l=st.data.lessons.find(x=>x.id===st.les);if(l){const{id,u,...rest}=l;put('lessons',id,{...rest,done:!l.done})}break}
+   case 'les-del':{if(!st.ldel){st.ldel=1;b.textContent='Нажмите ещё раз, чтобы удалить';break}st.ldel=0;const id=st.edit&&st.edit.id;st.edit=null;st.les=null;if(st.lesBack==='plan'){st.view='plan';st.lesBack=null}if(id)del('lessons',id);else render();toast('Удалено');break}
    case 'les-done':{const l=sheet&&st.data.lessons.find(x=>x.id===sheet.id);if(l){const{id,u,...rest}=l;put('lessons',id,{...rest,done:!l.done}).then(()=>{const x=document.getElementById('lesdone');if(x)x.textContent=!l.done?'✓ Выполнено · снять отметку':'Отметить выполненным'})}break}
-   case 'new-les':if(!st.data.subjects.length){toast('Сначала добавьте предмет');break}lesSheet();break;
+   case 'new-les':if(!st.subj){toast('Сначала откройте предмет');break}st.les='new';st.lesBack=null;startLesEdit(null,st.subj);window.scrollTo(0,0);render();setTimeout(()=>{const i=document.getElementById('le-topic');if(i)i.focus()},50);break;
    case 'toggle-les':{const l=st.data.lessons.find(x=>x.id===b.dataset.id);if(l){const{id,u,...rest}=l;put('lessons',id,{...rest,done:!l.done})}break}
-   case 'edit-les':lesSheet(st.data.lessons.find(x=>x.id===b.dataset.id));break;
+   case 'edit-les':st.les=b.dataset.id;st.lesBack=null;st.edit=null;window.scrollTo(0,0);render();break;
    case 'new-exp':expSheet();break;
    case 'edit-exp':expSheet(st.data.expenses.find(x=>x.id===b.dataset.id));break;
    case 'cat':sheet.cat=b.dataset.c;b.parentNode.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));break;
