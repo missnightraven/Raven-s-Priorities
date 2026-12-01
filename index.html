@@ -103,6 +103,9 @@ svg.i{display:block;width:22px;height:22px;flex:none}
 .nrow{display:flex;flex-direction:column;gap:3px;width:100%;text-align:left;padding:12px 14px;border-radius:12px;background:var(--card);border:1px solid var(--line)}
 .nrow .tp{font-weight:600;overflow-wrap:anywhere}
 .nrow .sub{font-size:13px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line;overflow-wrap:anywhere}
+.nrow.th{display:grid;grid-template-columns:minmax(0,1fr) 76px;column-gap:12px;align-items:start}
+.nrow .nb{display:flex;flex-direction:column;gap:3px;min-width:0}
+.nrow .thm{width:76px;height:76px;border-radius:10px;object-fit:cover;background:var(--soft);border:1px solid var(--line);display:block}
 .nrow .meta{display:flex;gap:10px;font-size:12px;color:var(--muted)}
 .nrow mark,.nrow .sub mark{background:#E1CBD7;color:inherit;border-radius:3px;padding:0 1px}
 .art{display:flex;flex-direction:column;gap:14px;padding-bottom:24px}
@@ -735,10 +738,16 @@ const linkify=h=>h.replace(/(https?:\/\/[^\s<]+)/g,'<a href="$1" target="_blank"
 const nrm=x=>String(x||'').toLowerCase().replace(/ё/g,'е');
 const noteText=x=>(x.blocks||[]).filter(b=>b.t==='text').map(b=>b.v).join('\n');
 function noteSub(x){const t=noteText(x).trim();return x.source?x.source+(t?' · '+t:''):t}
+/* preview picture: the first image inside the text, otherwise the first photo of the note */
+function noteThumb(x){
+  const b=(x.blocks||[]).find(b=>b.t==='img'),f=b?b.f:((x.photos||[])[0]||{}).f;if(!f)return '';
+  if(!URLS[f])ensureBlob(f);
+  return URLS[f]?'<img class="thm" src="'+URLS[f]+'" alt="">':'<span class="thm"></span>';
+}
 function noteRow(x,sub){
-  const imgs=(x.blocks||[]).filter(b=>b.t==='img').length+(x.photos||[]).length,fl=(x.files||[]).length;
-  return '<button class="nrow" data-act="open-note" data-id="'+x.id+'"><span class="tp">'+esc(x.title)+'</span>'+(sub?'<span class="sub">'+sub+'</span>':'')+
-   ((imgs||fl)?'<span class="meta">'+(imgs?'Фото: '+imgs:'')+(fl?'<span>Файлы: '+fl+'</span>':'')+'</span>':'')+'</button>';
+  const imgs=(x.blocks||[]).filter(b=>b.t==='img').length+(x.photos||[]).length,fl=(x.files||[]).length,th=noteThumb(x);
+  return '<button class="nrow'+(th?' th':'')+'" data-act="open-note" data-id="'+x.id+'"><span class="nb"><span class="tp">'+esc(x.title)+'</span>'+(sub?'<span class="sub">'+sub+'</span>':'')+
+   ((imgs||fl)?'<span class="meta">'+(imgs?'Фото: '+imgs:'')+(fl?'<span>Файлы: '+fl+'</span>':'')+'</span>':'')+'</span>'+th+'</button>';
 }
 function foldersHtml(){
   const list=[...st.data.ifolders].sort((a,b)=>(a.order??0)-(b.order??0));
@@ -758,7 +767,7 @@ function searchHtml(q){
   return '<div class="cap">Найдено: '+res.length+'</div><div class="stack" style="gap:8px">'+res.map(x=>{const f=st.data.ifolders.find(y=>y.id===x.folderId);
     const sub=(f?esc(f.name)+' · ':'')+(hl(noteText(x))||hl(x.source)||esc(noteSub(x).slice(0,120)));
     const title=hl(x.title)&&x.title.length<120?hl(x.title):esc(x.title);
-    return '<button class="nrow" data-act="open-note" data-id="'+x.id+'"><span class="tp">'+title+'</span><span class="sub">'+sub+'</span></button>'}).join('')+'</div>';
+    const th=noteThumb(x);return '<button class="nrow'+(th?' th':'')+'" data-act="open-note" data-id="'+x.id+'"><span class="nb"><span class="tp">'+title+'</span><span class="sub">'+sub+'</span></span>'+th+'</button>'}).join('')+'</div>';
 }
 function vInterests(){
   if(st.note){const x=st.note==='new'?null:st.data.notes.find(y=>y.id===st.note);if(st.edit||x)return vNote(x);st.note=null}
