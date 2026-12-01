@@ -164,6 +164,7 @@ svg.i{display:block;width:22px;height:22px;flex:none}
 .wrow .ru{font-size:14px;overflow-wrap:anywhere}
 .wrow .syn{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
 .wrow mark{background:#E1CBD7;color:inherit;border-radius:3px;padding:0 1px}
+.wrow .wt{font-family:var(--display);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .wletter{font-family:var(--display);font-size:13px;font-weight:700;color:var(--muted);padding:6px 2px 0}
 .wlbl{font-family:var(--display);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:3px}
 .wen{font-family:var(--display);font-size:28px;font-weight:700;line-height:1.15;margin:0;overflow-wrap:anywhere}
@@ -295,7 +296,7 @@ const dShort=s=>{const d=parse(s);return DOW[m0(d)]};
 const dNum=s=>{const d=parse(s);return pad(d.getDate())+'.'+pad(d.getMonth()+1)};
 
 const st={view:'plan',mode:'month',sel:today(),cur:today(),subj:null,tab:'ahead',month:today().slice(0,7),
-  data:{events:[],subjects:[],lessons:[],expenses:[],ifolders:[],notes:[],words:[],wlinks:[]},word:null,wstack:[],wq:'',wsort:'abc',ifolder:null,note:null,edit:null,q:'',cfg:{bgMode:'color',bgColor:'#FFFFFF',bgAsset:null,op:.85},loaded:{},db:null,assets:null,
+  data:{events:[],subjects:[],lessons:[],expenses:[],ifolders:[],notes:[],words:[],wlinks:[]},word:null,wstack:[],wq:'',wsort:'abc',wtype:'all',ifolder:null,note:null,edit:null,q:'',cfg:{bgMode:'color',bgColor:'#FFFFFF',bgAsset:null,op:.85},loaded:{},db:null,assets:null,
   tomb:{events:{},subjects:{},lessons:{},expenses:{},ifolders:{},notes:{},words:{},wlinks:{}},
   sync:{owner:'missnightraven',repo:'priorities-data',token:'',sha:null,last:0},syncState:'off',syncMsg:''};
 let sheet=null;
@@ -890,22 +891,26 @@ function wordRow(x,qq){
   const syn=names('syn'),ant=names('ant');
   const en=(qq&&x.en.length<80&&hlq(x.en,qq))||esc(x.en),ru=x.ru?((qq&&hlq(x.ru,qq))||esc(x.ru)):'';
   const inDesc=qq&&!nrm(x.en).includes(qq)&&!nrm(x.ru).includes(qq)?hlq(wText(x),qq):null;
-  return '<button class="nrow wrow" data-act="open-word" data-id="'+x.id+'"><span class="en" lang="en">'+en+'</span>'+(ru?'<span class="ru">'+ru+'</span>':'')+
+  return '<button class="nrow wrow" data-act="open-word" data-id="'+x.id+'">'+(st.wtype==='all'&&wType(x)==='phrase'?'<span class="wt">Выражение</span>':'')+'<span class="en" lang="en">'+en+'</span>'+(ru?'<span class="ru">'+ru+'</span>':'')+
     (inDesc?'<span class="sub">'+inDesc+'</span>':'')+(syn?'<span class="syn" lang="en">≈ '+esc(syn)+'</span>':'')+(ant?'<span class="syn" lang="en">≠ '+esc(ant)+'</span>':'')+'</button>';
 }
+const autoType=en=>/\s/.test(String(en||'').trim())?'phrase':'word';
+const wType=x=>x.type||autoType(x.en);
 function wordsListHtml(){
   if(!st.data.words.length)return '<div class="empty">Словарь пока пуст. Добавьте первое слово кнопкой «+».</div>';
+  const all=st.wtype==='all'?st.data.words:st.data.words.filter(x=>wType(x)===st.wtype);
+  if(!all.length&&!st.wq.trim())return '<div class="empty">'+(st.wtype==='phrase'?'Выражений пока нет.':'Отдельных слов пока нет.')+'</div>';
   const qq=nrm(st.wq.trim());
   if(qq){
     const rank=x=>nrm(x.en).startsWith(qq)?0:nrm(x.en).includes(qq)?1:nrm(x.ru).includes(qq)?2:3;
-    const res=st.data.words.filter(x=>nrm(x.en+'\n'+(x.ru||'')+'\n'+wText(x)+'\n'+(x.source||'')+'\n'+(x.extra||[]).map(p=>p.en+' '+(p.note||'')).join('\n')).includes(qq)).sort((a,b)=>rank(a)-rank(b)||byEn(a,b)).slice(0,80);
+    const res=all.filter(x=>nrm(x.en+'\n'+(x.ru||'')+'\n'+wText(x)+'\n'+(x.source||'')+'\n'+(x.extra||[]).map(p=>p.en+' '+(p.note||'')).join('\n')).includes(qq)).sort((a,b)=>rank(a)-rank(b)||byEn(a,b)).slice(0,80);
     const add='<button class="btn ghost" data-act="new-word-q">+ Добавить «'+esc(st.wq.trim())+'»</button>',cyr=/[а-я]/.test(qq);
     if(!res.length)return '<div class="empty">Такого слова пока нет.</div>'+add;
     return '<div class="stack" style="gap:8px">'+res.map(x=>wordRow(x,qq)).join('')+(cyr||res.some(x=>nrm(x.en)===qq)?'':add)+'</div>';
   }
-  if(st.wsort==='new')return '<div class="stack" style="gap:8px">'+[...st.data.words].sort((a,b)=>(b.n||0)-(a.n||0)).map(x=>wordRow(x)).join('')+'</div>';
+  if(st.wsort==='new')return '<div class="stack" style="gap:8px">'+[...all].sort((a,b)=>(b.n||0)-(a.n||0)).map(x=>wordRow(x)).join('')+'</div>';
   let h='',last='';
-  for(const x of [...st.data.words].sort(byEn)){const c=(nrm(x.en).match(/[a-zа-я0-9]/)||['#'])[0].toUpperCase();if(c!==last){h+='<div class="wletter">'+esc(c)+'</div>';last=c}h+=wordRow(x)}
+  for(const x of [...all].sort(byEn)){const c=(nrm(x.en).match(/[a-zа-я0-9]/)||['#'])[0].toUpperCase();if(c!==last){h+='<div class="wletter">'+esc(c)+'</div>';last=c}h+=wordRow(x)}
   return '<div class="stack" style="gap:8px">'+h+'</div>';
 }
 function vWords(){
@@ -913,6 +918,7 @@ function vWords(){
   if(st.word){const x=wById(st.word);if(x)return vWord(x);st.word=null}
   return '<div class="top"><h1>Слова</h1><button class="ib" data-act="new-word" aria-label="Добавить слово">'+ico('plus')+'</button></div>'+
    '<div class="stack"><div class="f srch"><input id="wsearch" type="search" placeholder="Слово, перевод или описание" value="'+esc(st.wq)+'" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="Поиск по словарю"></div>'+
+   '<div class="seg">'+[['all','Все'],['word','Слова'],['phrase','Выражения']].map(x=>'<button class="'+(st.wtype===x[0]?'on':'')+'" data-act="wtype" data-s="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>'+
    '<div class="seg">'+[['abc','По алфавиту'],['new','Новые сверху']].map(x=>'<button class="'+(st.wsort===x[0]?'on':'')+'" data-act="wsort" data-s="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>'+
    '<div id="wresults">'+wordsListHtml()+'</div></div>';
 }
@@ -941,7 +947,7 @@ function vWord(x){
     const L=linksOf(x.id),src=x.source||'';
     return '<div class="top"><button class="ib" data-act="wback" aria-label="Назад">'+ico('left')+'</button><h1>Словарь</h1><button class="ib" data-act="word-edit" aria-label="Изменить слово">'+ico('pencil')+'</button></div>'+
      '<article class="art">'+
-     '<div><div class="wlbl">English</div><h2 class="wen" lang="en">'+esc(x.en)+'</h2></div>'+
+     '<div><div class="wlbl">English · '+(wType(x)==='phrase'?'выражение':'слово')+'</div><h2 class="wen" lang="en">'+esc(x.en)+'</h2></div>'+
      (x.ru?'<div><div class="wlbl">Русский</div><div class="wru">'+esc(x.ru)+'</div></div>':'')+
      ((x.blocks||[]).length?'<div class="stack" style="gap:8px"><div class="wlbl" style="margin:0">Описание</div>'+x.blocks.map(b=>b.t==='img'?imgHtml(b.f,1):'<div class="ntext">'+linkify(esc(b.v))+'</div>').join('')+'</div>':'')+
      (src?'<div><div class="wlbl">Источник</div><div class="nsrc">'+(isUrl(src)?'<a href="'+esc(src.trim())+'" target="_blank" rel="noopener">'+esc(src.trim().replace(/^https?:\/\//,'').slice(0,60))+' ↗</a>':esc(src))+'</div></div>':'')+
@@ -950,6 +956,7 @@ function vWord(x){
   }
   return '<div class="top"><button class="ib" data-act="wback" aria-label="Назад">'+ico('left')+'</button><h1>'+(e.exists?'Слово':'Новое слово')+'</h1><button class="btn-done" data-act="word-done">Готово</button></div><div class="art">'+
    '<div class="f"><label for="w-en">English</label><input id="w-en" lang="en" value="'+esc(e.en)+'" placeholder="gorgeous" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" style="font-family:var(--display);font-size:18px"></div>'+
+   '<div class="seg" id="wtseg">'+[['word','Слово'],['phrase','Выражение']].map(x=>'<button type="button" class="'+((e.wt||autoType(e.en))===x[0]?'on':'')+'" data-act="wt-set" data-s="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>'+
    '<div class="f"><label for="w-ru">Русский</label><input id="w-ru" value="'+esc(e.ru)+'" placeholder="великолепный, роскошный" autocomplete="off"></div>'+
    '<div class="stack" style="gap:6px"><div class="edbar"><span class="cap" id="n-body-l">Описание</span><label for="inlimg">Фото в текст из галереи</label><input id="inlimg" type="file" accept="image/*" hidden></div>'+
    '<div id="n-body" class="editor" style="min-height:140px" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="n-body-l" data-ph="Объяснение, примеры, ассоциации. Можно вставить скопированную картинку">'+blocksToHtml(e.blocks)+'</div></div>'+
@@ -959,8 +966,8 @@ function vWord(x){
    '</div>';
 }
 function startWordEdit(x,preset){
-  st.edit=x?{kind:'word',id:x.id,exists:1,en:x.en||'',ru:x.ru||'',source:x.source||'',blocks:JSON.parse(JSON.stringify(x.blocks||[])),links:[...linksOf(x.id),...(x.extra||[]).map(p=>({w:'p'+newId(),t:p.t,en:p.en,note:p.note||'',plain:1}))]}
-    :{kind:'word',id:newId(),exists:0,en:preset||'',ru:'',source:'',blocks:[],links:[]};
+  st.edit=x?{kind:'word',id:x.id,exists:1,wt:x.type||'',en:x.en||'',ru:x.ru||'',source:x.source||'',blocks:JSON.parse(JSON.stringify(x.blocks||[])),links:[...linksOf(x.id),...(x.extra||[]).map(p=>({w:'p'+newId(),t:p.t,en:p.en,note:p.note||'',plain:1}))]}
+    :{kind:'word',id:newId(),exists:0,wt:st.wtype==='all'?'':st.wtype,en:preset||'',ru:'',source:'',blocks:[],links:[]};
 }
 /* several changes at once: one render, one save, one sync */
 async function commit(ops){
@@ -979,7 +986,7 @@ async function saveWord(){
   const now=Date.now(),ex=wById(e.id),ops=[];
   st.word=e.id;
   for(const l of e.links)if(l.stub&&!wById(l.w))ops.push(['put','words',l.w,{en:l.en,ru:'',blocks:[],source:'',n:now}]);
-  ops.push(['put','words',e.id,{en:en||'(без слова)',ru,blocks,source,extra:e.links.filter(l=>l.plain).map(l=>({en:l.en,t:l.t,note:(l.note||'').trim()})),n:ex?.n??now}]);
+  ops.push(['put','words',e.id,{en:en||'(без слова)',type:e.wt||autoType(en),ru,blocks,source,extra:e.links.filter(l=>l.plain).map(l=>({en:l.en,t:l.t,note:(l.note||'').trim()})),n:ex?.n??now}]);
   const want=new Map(e.links.filter(l=>!l.plain).map(l=>[lkey(e.id,l.w),l]));
   for(const l of st.data.wlinks)if((l.a===e.id||l.b===e.id)&&!want.has(l.id))ops.push(['del','wlinks',l.id]);
   for(const[k,l]of want){const cur=st.data.wlinks.find(y=>y.id===k);const note=(l.note||'').trim();if(!cur||cur.t!==l.t||(cur.note||'')!==note){const[a,b]=k.split('~');ops.push(['put','wlinks',k,{a,b,t:l.t,note}])}}
@@ -1112,6 +1119,8 @@ document.addEventListener('click',e=>{
    case 'word-del':{if(!st.wdel){st.wdel=1;b.textContent='Нажмите ещё раз, чтобы удалить';break}st.wdel=0;const e=st.edit;st.edit=null;st.word=st.wstack.pop()||null;
      if(e&&e.exists)commit([['del','words',e.id],...st.data.wlinks.filter(l=>l.a===e.id||l.b===e.id).map(l=>['del','wlinks',l.id])]);else render();toast('Удалено');break}
    case 'wsort':st.wsort=b.dataset.s;render();break;
+   case 'wtype':st.wtype=b.dataset.s;render();break;
+   case 'wt-set':if(st.edit&&st.edit.kind==='word'){st.edit.wt=b.dataset.s;document.querySelectorAll('#wtseg button').forEach(x=>x.classList.toggle('on',x===b))}break;
    case 'lk-add':linkSheet(b.dataset.t);break;
    case 'lk-pick':{const t=sheet&&sheet.t;if(st.edit&&t)st.edit.links.push({w:b.dataset.w,t});closeSheet();render();break}
    case 'lk-plain':{const t=sheet&&sheet.t,q=val('lk-q');if(st.edit&&t&&q)st.edit.links.push({w:'p'+newId(),t,en:q,note:'',plain:1});closeSheet();render();break}
@@ -1189,7 +1198,7 @@ document.addEventListener('input',e=>{
   const t=e.target,id=t.id||'';
   if(t.tagName==='TEXTAREA')grow(t);
   if(st.edit){if(id==='n-title')st.edit.title=t.value;else if(id==='n-src')st.edit.source=t.value;else if(t.dataset.blk!=null&&st.edit.blocks[+t.dataset.blk])st.edit.blocks[+t.dataset.blk].v=t.value}
-  if(st.edit&&st.edit.kind==='word'){if(id==='w-en')st.edit.en=t.value;else if(id==='w-ru')st.edit.ru=t.value;else if(id==='w-src')st.edit.source=t.value}
+  if(st.edit&&st.edit.kind==='word'){if(id==='w-en'){st.edit.en=t.value;if(!st.edit.wt){const a=autoType(t.value);document.querySelectorAll('#wtseg button').forEach(x=>x.classList.toggle('on',x.dataset.s===a))}}else if(id==='w-ru')st.edit.ru=t.value;else if(id==='w-src')st.edit.source=t.value}
   if(id==='wsearch'){st.wq=t.value;const r=document.getElementById('wresults');if(r)r.innerHTML=wordsListHtml()}
   if(id==='lk-q'){const r=document.getElementById('lk-res');if(r)r.innerHTML=lkRes(t.value)}
   if(id==='isearch'){st.q=t.value;const r=document.getElementById('iresults');if(r)r.innerHTML=st.q.trim()?searchHtml(st.q):foldersHtml()}
