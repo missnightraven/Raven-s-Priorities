@@ -139,7 +139,7 @@ svg.i{display:block;width:22px;height:22px;flex:none}
 .rich .cbw{position:relative}.rich .cbw pre{padding-right:96px}
 .rich .cpy{position:absolute;top:7px;right:7px;font-size:12px;background:#fff;border:1px solid var(--line);border-radius:7px;padding:4px 8px}
 .rich img.nimg{margin:8px 0}
-.fbarw{position:sticky;top:0;z-index:6;background:#f6f6f8;border:1px solid var(--ink);border-bottom:0;border-radius:10px 10px 0 0}
+.fbarw{position:relative;z-index:6;background:#f6f6f8;border:1px solid var(--ink);border-bottom:0;border-radius:10px 10px 0 0}
 .fbar{display:flex;gap:4px;padding:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 .fbar::-webkit-scrollbar{display:none}
 .fbar button,.fpop button{flex:none;min-width:36px;height:36px;padding:0 8px;border-radius:8px;background:#fff;border:1px solid #e0e0e4;font-size:15px;display:flex;align-items:center;justify-content:center}
@@ -147,6 +147,8 @@ svg.i{display:block;width:22px;height:22px;flex:none}
 .fpop{display:flex;gap:6px;flex-wrap:wrap;padding:0 6px 8px}
 .fpop .sw0{width:32px;min-width:32px;padding:0;border:1px solid rgba(0,0,0,.18)}
 .fwrap .editor{border-radius:0 0 10px 10px}
+.fbarw.pin{position:fixed;z-index:30;border-bottom:1px solid var(--ink);border-radius:0 0 10px 10px;box-shadow:0 6px 16px rgba(17,17,20,.12)}
+body.typing .nav{display:none}
 .edbar{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .edbar label{font-size:14px;padding:6px 10px;border:1px solid var(--line);border-radius:9px;cursor:pointer;white-space:nowrap}
 .gal{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
@@ -422,12 +424,14 @@ function vLesson(l){
    '</div>';
 }
 function startLesEdit(l,sid){
-  st.edit=l?{kind:'les',id:l.id,subjectId:l.subjectId,topic:l.topic||'',date:l.date||'',dur:l.dur||'',material:l.material||'',stop:l.stop||'',blocks:JSON.parse(JSON.stringify(lesBlocks(l)))}
+  st.edit=l?{u0:l.u||0,kind:'les',id:l.id,subjectId:l.subjectId,topic:l.topic||'',date:l.date||'',dur:l.dur||'',material:l.material||'',stop:l.stop||'',blocks:JSON.parse(JSON.stringify(lesBlocks(l)))}
     :{kind:'les',id:null,subjectId:sid,topic:'',date:'',dur:'',material:'',stop:'',blocks:[]};
 }
 async function saveLes(){
   syncDraft();const e=st.edit;if(!e||e.kind!=='les')return;
   st.edit=null;
+  if(e.id&&e.base===editSig(e))return;
+  {const ex=st.data.lessons.find(x=>x.id===e.id);if(ex&&e.u0&&(ex.u||0)>e.u0)toast('Задание менялось на другом устройстве — сохранена ваша версия')}
   const blocks=e.blocks.filter(b=>b.t==='img'||b.t==='rich'||b.v.trim()),topic=e.topic.trim();
   if(!topic&&!blocks.length&&!e.material.trim()&&!e.stop.trim()){if(!e.id)st.les=null;return}
   const id=e.id||newId(),ex=st.data.lessons.find(x=>x.id===id),sid=e.subjectId;
@@ -503,6 +507,8 @@ function render(){
   if(st.offline)h='<div class="note" style="margin:10px 0">Память телефона недоступна, изменения не сохранятся. Не открывайте приложение в режиме «Частный доступ».</div>'+h;
   app.innerHTML=h;
   app.querySelectorAll('textarea').forEach(grow);
+  if(st.edit&&st.edit.base==null){syncDraft();st.edit.base=editSig(st.edit)}
+  pinBar();
   if(st.view==='settings'&&(st.bgTab||st.cfg.bgMode)==='color')setColor('bg',st.bgDraft||st.cfg.bgColor||'#FFFFFF','init');
   [['plan','calendar','План'],['lessons','school','Уроки'],['interests','bookmark','Интересы'],['words','words','Слова'],['money','wallet','Траты']].forEach(([v,i,t])=>{const b=document.getElementById('nav-'+v);b.innerHTML=ico(i)+t;b.classList.toggle('on',st.view===v||(v==='plan'&&st.view==='settings'));b.setAttribute('aria-current',st.view===v?'page':'false')});
   applyBg();
@@ -900,7 +906,7 @@ function blocksView(blocks){
 const FMARK=['#E1CBD7','#CFE0F2','#F4E6B8','#D9EBD3'];
 function fbarHtml(){
   const B=(k,label,t)=>'<button type="button" data-fc="'+k+'" aria-label="'+t+'" title="'+t+'">'+label+'</button>';
-  return '<div class="fbarw" id="fbarw"><div class="fbar">'+B('b','<b>Ж</b>','Жирный')+B('i','<i>К</i>','Курсив')+B('u','<u>Ч</u>','Подчёркнутый')+B('size','Aa ▾','Размер')+B('color','<span style="border-bottom:3px solid #C38EB4;line-height:1">A</span> ▾','Цвет текста')+B('mark','<span style="background:#E1CBD7;padding:0 3px;border-radius:3px">ab</span> ▾','Маркер')+B('code','<span class="mono" style="font-size:13px">&lt;/&gt;</span>','Блок кода')+B('hr','—','Разделитель')+B('ol','1.','Нумерованный список')+B('ul','•','Маркированный список')+'</div><div class="fpop" id="fpop" hidden></div></div>';
+  return '<div class="fbarph"></div><div class="fbarw" id="fbarw"><div class="fbar">'+B('b','<b>Ж</b>','Жирный')+B('i','<i>К</i>','Курсив')+B('u','<u>Ч</u>','Подчёркнутый')+B('size','Aa ▾','Размер')+B('color','<span style="border-bottom:3px solid #C38EB4;line-height:1">A</span> ▾','Цвет текста')+B('mark','<span style="background:#E1CBD7;padding:0 3px;border-radius:3px">ab</span> ▾','Маркер')+B('code','<span class="mono" style="font-size:13px">&lt;/&gt;</span>','Блок кода')+B('hr','—','Разделитель')+B('ol','1.','Нумерованный список')+B('ul','•','Маркированный список')+'</div><div class="fpop" id="fpop" hidden></div></div>';
 }
 function fpopHtml(k){
   if(k==='size')return [['n','Обычный'],['l','<span style="font-size:18px">Крупный</span>'],['h','<b>Заголовок</b>']].map(x=>'<button type="button" data-fc="size" data-fa="'+x[0]+'">'+x[1]+'</button>').join('');
@@ -932,6 +938,22 @@ function fcmd(k,a){
   const sel=getSelection();if(sel.rangeCount&&ed.contains(sel.anchorNode))edRange=sel.getRangeAt(0).cloneRange();
   updBar();
 }
+/* the bar follows the visible top of the screen while the text is long (works with the iPhone keyboard open) */
+function pinBar(){
+  const w=document.getElementById('fbarw');if(!w)return;
+  const wrap=w.parentNode,ph=wrap.querySelector('.fbarph'),r=wrap.getBoundingClientRect(),vv=window.visualViewport,top=vv?vv.offsetTop:0;
+  const pin=r.top<top&&r.bottom-w.offsetHeight-40>top;
+  if(pin){w.classList.add('pin');w.style.top=top+'px';w.style.left=r.left+'px';w.style.width=r.width+'px';if(ph)ph.style.height=w.offsetHeight+'px'}
+  else if(w.classList.contains('pin')){w.classList.remove('pin');w.style.top=w.style.left=w.style.width='';if(ph)ph.style.height='0'}
+}
+let pinRaf=0;const pinSoon=()=>{if(!pinRaf)pinRaf=requestAnimationFrame(()=>{pinRaf=0;pinBar()})};
+window.addEventListener('scroll',pinSoon,{passive:true});window.addEventListener('resize',pinSoon);
+if(window.visualViewport){visualViewport.addEventListener('scroll',pinSoon);visualViewport.addEventListener('resize',pinSoon)}
+/* phones: hide the bottom menu while the keyboard is open */
+const touchDev=matchMedia('(pointer:coarse)').matches;
+const isField=el=>el&&(el.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(el.nodeName))&&!/^(checkbox|radio|file|button|color|range)$/.test(el.type||'');
+document.addEventListener('focusin',e=>{if(touchDev&&isField(e.target))document.body.classList.add('typing')});
+document.addEventListener('focusout',()=>{setTimeout(()=>{if(!isField(document.activeElement))document.body.classList.remove('typing');pinSoon()},120)});
 // keep the text selection when a bar button is pressed
 ['pointerdown','mousedown'].forEach(t=>document.addEventListener(t,e=>{if(e.target.closest&&e.target.closest('#fbarw button'))e.preventDefault()}));
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#fbarw [data-fc]');if(!b)return;fcmd(b.dataset.fc,b.dataset.fa)});
@@ -962,18 +984,26 @@ document.addEventListener('paste',e=>{
   const t=(e.clipboardData&&e.clipboardData.getData('text/plain'))||'';
   if(t)insertAtCaret(document.createTextNode(t));
 });
+const editSig=e=>{const{base,u0,...r}=e;return JSON.stringify(r)};
+/* before opening an editor, pull the newest version from GitHub (at most ~4 s, then open anyway) */
+async function freshThen(fn){
+  if(st.sync.token&&navigator.onLine&&Date.now()-st.sync.last>3000){try{await Promise.race([syncNow(),new Promise(r=>setTimeout(r,4000))])}catch(e){}}
+  fn();
+}
 async function saveNote(){
   if(st.edit&&st.edit.kind==='word')return saveWord();
   if(st.edit&&st.edit.kind==='les')return saveLes();
   syncDraft();const e=st.edit;if(!e)return;
+  if(e.id&&e.base===editSig(e)){st.edit=null;return}
   const blocks=e.blocks.filter(b=>b.t==='img'||b.t==='rich'||b.v.trim());
   st.edit=null;
   if(!e.title.trim()&&!e.source.trim()&&!blocks.length&&!e.files.length&&!e.photos.length){if(!e.id)st.note=null;return}
   const id=e.id||newId(),ex=st.data.notes.find(y=>y.id===id);
   st.note=id;
+  if(ex&&e.u0&&(ex.u||0)>e.u0){const{id:_,u,...old}=ex;await put('notes',newId(),{...old,title:(ex.title||'Без названия')+' (версия с другого устройства)',n:Date.now()});toast('Запись менялась на другом устройстве — та версия сохранена копией рядом')}
   await put('notes',id,{folderId:e.folderId,title:e.title.trim()||'Без названия',source:e.source.trim(),blocks,photos:e.photos,files:e.files,n:ex?.n??Date.now()});
 }
-function startEdit(x){st.edit=x?{id:x.id,folderId:x.folderId,title:x.title||'',source:x.source||'',blocks:JSON.parse(JSON.stringify(x.blocks||[])),files:JSON.parse(JSON.stringify(x.files||[])),photos:JSON.parse(JSON.stringify(x.photos||[]))}:{id:null,folderId:st.ifolder,title:'',source:'',blocks:[],files:[],photos:[]}}
+function startEdit(x){st.edit=x?{u0:x.u||0,id:x.id,folderId:x.folderId,title:x.title||'',source:x.source||'',blocks:JSON.parse(JSON.stringify(x.blocks||[])),files:JSON.parse(JSON.stringify(x.files||[])),photos:JSON.parse(JSON.stringify(x.photos||[]))}:{id:null,folderId:st.ifolder,title:'',source:'',blocks:[],files:[],photos:[]}}
 async function addNotePhotos(list){
   if(!list||!st.edit)return;
   try{for(const f of list){const id=await storeImage(f);st.edit.photos.push({f:id})}render()}
@@ -1082,7 +1112,7 @@ function vWord(x){
    '</div>';
 }
 function startWordEdit(x,preset){
-  st.edit=x?{kind:'word',id:x.id,exists:1,wt:x.type||'',en:x.en||'',ru:x.ru||'',source:x.source||'',blocks:JSON.parse(JSON.stringify(x.blocks||[])),links:[...linksOf(x.id),...(x.extra||[]).map(p=>({w:'p'+newId(),t:p.t,en:p.en,note:p.note||'',plain:1}))]}
+  st.edit=x?{u0:x.u||0,kind:'word',id:x.id,exists:1,wt:x.type||'',en:x.en||'',ru:x.ru||'',source:x.source||'',blocks:JSON.parse(JSON.stringify(x.blocks||[])),links:[...linksOf(x.id),...(x.extra||[]).map(p=>({w:'p'+newId(),t:p.t,en:p.en,note:p.note||'',plain:1}))]}
     :{kind:'word',id:newId(),exists:0,wt:st.wtype==='all'?'':st.wtype,en:preset||'',ru:'',source:'',blocks:[],links:[]};
 }
 /* several changes at once: one render, one save, one sync */
@@ -1097,6 +1127,8 @@ async function commit(ops){
 async function saveWord(){
   syncDraft();const e=st.edit;if(!e||e.kind!=='word')return;
   st.edit=null;
+  if(e.exists&&e.base===editSig(e))return;
+  {const ex=wById(e.id);if(ex&&e.u0&&(ex.u||0)>e.u0)toast('Слово менялось на другом устройстве — сохранена ваша версия')}
   const blocks=e.blocks.filter(b=>b.t==='img'||b.t==='rich'||b.v.trim()),en=e.en.trim(),ru=e.ru.trim(),source=e.source.trim();
   if(!en&&!ru&&!blocks.length&&!source&&!e.links.length)return;
   const now=Date.now(),ex=wById(e.id),ops=[];
@@ -1229,7 +1261,7 @@ document.addEventListener('click',e=>{
    case 'new-word-q':{const q=st.wq.trim();st.wstack=[];st.word=null;startWordEdit(null,/[а-яё]/i.test(q)?'':q);if(/[а-яё]/i.test(q))st.edit.ru=q}st.wq='';window.scrollTo(0,0);render();break;
    case 'open-word':st.wstack=[];st.word=b.dataset.id;st.edit=null;window.scrollTo(0,0);render();break;
    case 'goto-word':if(st.word)st.wstack.push(st.word);st.word=b.dataset.id;window.scrollTo(0,0);render();break;
-   case 'word-edit':{const x=wById(st.word);if(x){startWordEdit(x);render()}break}
+   case 'word-edit':freshThen(()=>{const x=wById(st.word);if(x&&!st.edit){startWordEdit(x);render()}});break;
    case 'word-done':saveWord().then(()=>{window.scrollTo(0,0);render()});break;
    case 'wback':saveWord().then(()=>{st.word=st.wstack.pop()||null;window.scrollTo(0,0);render()});break;
    case 'word-del':{if(!st.wdel){st.wdel=1;b.textContent='Нажмите ещё раз, чтобы удалить';break}st.wdel=0;const e=st.edit;st.edit=null;st.word=st.wstack.pop()||null;
@@ -1253,7 +1285,7 @@ document.addEventListener('click',e=>{
    case 'edit-folder':{const x=st.data.ifolders.find(y=>y.id===b.dataset.id);if(x)subjSheet(x,'fold');break}
    case 'new-note':st.note='new';startEdit(null);window.scrollTo(0,0);render();break;
    case 'open-note':{const x=st.data.notes.find(y=>y.id===b.dataset.id);if(x){st.ifolder=x.folderId;st.note=x.id;st.edit=null;window.scrollTo(0,0);render()}break}
-   case 'note-edit':{const x=st.data.notes.find(y=>y.id===st.note);if(x){startEdit(x);render()}break}
+   case 'note-edit':freshThen(()=>{const x=st.data.notes.find(y=>y.id===st.note);if(x&&!st.edit){startEdit(x);render()}});break;
    case 'note-done':saveNote().then(()=>{window.scrollTo(0,0);render()});break;
    case 'nback':saveNote().then(()=>{st.note=null;window.scrollTo(0,0);render()});break;
    case 'add-text':{const i=+b.dataset.i;st.edit.blocks.splice(i+1,0,{t:'text',v:''});render();const t=document.querySelector('textarea[data-blk="'+(i+1)+'"]');if(t)t.focus();break}
@@ -1290,7 +1322,7 @@ document.addEventListener('click',e=>{
    case 'icon':sheet.icon=b.dataset.k;sheet.itab='pack';document.querySelectorAll('#ipack button').forEach(x=>x.classList.toggle('on',x===b));updThumb();break;
    case 'plan-les':{const l=st.data.lessons.find(x=>x.id===b.dataset.id);if(l){st.view='lessons';st.subj=l.subjectId;st.les=l.id;st.edit=null;st.lesBack='plan';window.scrollTo(0,0);render()}break}
    case 'lback':saveLes().then(()=>{st.les=null;if(st.lesBack==='plan'){st.view='plan';st.lesBack=null}window.scrollTo(0,0);render()});break;
-   case 'les-edit':{const l=st.data.lessons.find(x=>x.id===st.les);if(l){startLesEdit(l);render()}break}
+   case 'les-edit':freshThen(()=>{const l=st.data.lessons.find(x=>x.id===st.les);if(l&&!st.edit){startLesEdit(l);render()}});break;
    case 'les-save':saveLes().then(()=>{window.scrollTo(0,0);render()});break;
    case 'les-toggle':{const l=st.data.lessons.find(x=>x.id===st.les);if(l){const{id,u,...rest}=l;put('lessons',id,{...rest,done:!l.done})}break}
    case 'les-del':{if(!st.ldel){st.ldel=1;b.textContent='Нажмите ещё раз, чтобы удалить';break}st.ldel=0;const id=st.edit&&st.edit.id;st.edit=null;st.les=null;if(st.lesBack==='plan'){st.view='plan';st.lesBack=null}if(id)del('lessons',id);else render();toast('Удалено');break}
