@@ -521,7 +521,15 @@ function applyBg(){
 function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;d.setAttribute('role','status');document.body.appendChild(d);setTimeout(()=>d.remove(),1800)}
 
 /* ---------- sheets ---------- */
-function openSheet(s,html){sheet=s;document.getElementById('layer').innerHTML='<div class="scrim" data-act="close"></div><div class="sheet'+(s.full?' full':'')+'" role="dialog" aria-modal="true"><div class="in">'+html+'</div></div>';document.querySelectorAll('.sheet textarea').forEach(grow);if(s.color)setColor(s.pid||'c',s.color,'init');const f=document.querySelector('.sheet input:not([type=color])');if(f&&!s.id)setTimeout(()=>f.focus(),50)}
+function openSheet(s,html){sheet=s;document.getElementById('layer').innerHTML='<div class="scrim" data-act="close"></div><div class="sheet'+(s.full?' full':'')+(s.tall?' tall':'')+'" role="dialog" aria-modal="true"><div class="in">'+html+'</div></div>';document.querySelectorAll('.sheet textarea').forEach(grow);if(s.color)setColor(s.pid||'c',s.color,'init');const f=document.querySelector('.sheet input:not([type=color])');if(f&&!s.id)setTimeout(()=>f.focus(),50);fitSheet()}
+/* iPhone keyboard: keep the bottom sheet above it and give it a steady height, so it does not jump while the list changes */
+function fitSheet(){
+  const sh=document.querySelector('.sheet:not(.full)');if(!sh)return;
+  const vv=window.visualViewport,vh=vv?vv.height:innerHeight,kb=vv?Math.max(0,innerHeight-vv.height-vv.offsetTop):0;
+  sh.style.bottom=kb+'px';sh.style.maxHeight=Math.round(vh*.92)+'px';
+  if(sh.classList.contains('tall'))sh.style.minHeight=Math.round(Math.min(vh*.92,innerHeight*.62))+'px';
+}
+if(window.visualViewport){visualViewport.addEventListener('resize',()=>requestAnimationFrame(fitSheet));visualViewport.addEventListener('scroll',()=>requestAnimationFrame(fitSheet))}
 function grow(t){t.style.height='auto';t.style.height=(t.scrollHeight+2)+'px'}
 function closeSheet(){sheet=null;document.getElementById('layer').innerHTML=''}
 const head=t=>'<div style="display:flex;align-items:center;gap:10px"><h2>'+t+'</h2><button class="ib" data-act="close" aria-label="Закрыть">'+ico('x')+'</button></div>';
@@ -1141,7 +1149,7 @@ async function saveWord(){
   await commit(ops);
 }
 function linkSheet(t){
-  openSheet({kind:'lk',t},head(t==='syn'?'Синоним':'Антоним')+
+  openSheet({kind:'lk',t,tall:1},head(t==='syn'?'Синоним':'Антоним')+
    '<div class="f srch"><input id="lk-q" type="search" placeholder="Найти слово или ввести новое" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></div>'+
    '<div id="lk-res" class="stack" style="gap:6px">'+lkRes('')+'</div>');
 }
