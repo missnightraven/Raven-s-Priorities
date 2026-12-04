@@ -72,6 +72,17 @@ svg.i{display:block;width:22px;height:22px;flex:none}
 .lchip .ck{width:22px;height:22px;border-radius:7px;border:1.5px solid currentColor;display:flex;align-items:center;justify-content:center;flex:none;opacity:.8}
 .lchip .ck svg{width:15px;height:15px}
 .sq{width:6px;height:6px;border-radius:1.5px}
+.srow{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);cursor:pointer}
+.srow input{width:22px;height:22px;flex:none;accent-color:var(--ink)}
+.srow .dot{width:10px;height:10px;border-radius:3px;flex:none}
+.srow .x{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.srow .s{font-size:12px;color:var(--muted)}.srow .tp{font-weight:600;overflow-wrap:anywhere;line-height:1.3}
+.srow.done .tp{text-decoration:line-through;opacity:.6}
+.srow.on{border-color:var(--ink)}
+.shbar{position:sticky;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:5;margin-top:14px;background:#fff;border:1px solid var(--ink);border-radius:14px;padding:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;box-shadow:0 6px 18px rgba(17,17,20,.12)}
+.shbar input{width:72px;text-align:center}
+.shbar .btn{flex:1;min-width:150px;margin:0}
+body.typing .shbar{bottom:8px}
 .ldone{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 14px;border:1px solid var(--ink);border-radius:12px;background:var(--card);font-size:15px}
 .ldone .bx{width:24px;height:24px;border-radius:7px;border:1.5px solid currentColor;display:flex;align-items:center;justify-content:center;flex:none}
 .ldone .bx svg{width:16px;height:16px}
@@ -386,18 +397,36 @@ function subjIcon(s,size){
 const tasksOf=sid=>st.data.lessons.filter(l=>l.subjectId===sid).sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999')||(a.n??1e15)-(b.n??1e15)||(a.id<b.id?-1:1));
 const lesDate=l=>{if(!l.date&&!l.dur)return '';const d=l.date?(l.date===today()?'<b>Сегодня</b>':esc(DOW[m0(parse(l.date))]+', '+parse(l.date).getDate()+' '+MONG[parse(l.date).getMonth()])):'';return d+(d&&l.dur?' · ':'')+(l.dur?durTxt(l.dur):'')};
 function nextLesson(sid){return tasksOf(sid).find(l=>!l.done)}
+const lTabs=()=>'<div class="seg" style="margin-bottom:10px">'+[['order','Порядок предметов'],['shift','Перенос заданий']].map(x=>'<button class="'+((st.ltab||'order')===x[0]?'on':'')+'" data-act="ltab" data-t="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>';
+/* pick lessons one by one and move just them by N days from their own dates */
+function shiftHtml(){
+  const sel=st.lsel||(st.lsel=new Set()),S=id=>st.data.subjects.find(s=>s.id===id);
+  const L=st.data.lessons.filter(l=>l.date&&S(l.subjectId)).sort((a,b)=>a.date.localeCompare(b.date)||(a.n??0)-(b.n??0));
+  if(!L.length)return '<div class="empty">Нет заданий с датами. Дату можно поставить в самом задании.</div>';
+  let h='',last='';
+  for(const l of L){
+    if(l.date!==last){h+='<div class="cap" style="padding-top:8px">'+esc(dLong(l.date))+(l.date===today()?' · сегодня':'')+'</div>';last=l.date}
+    const s=S(l.subjectId),on=sel.has(l.id);
+    h+='<label class="srow'+(l.done?' done':'')+(on?' on':'')+'"><input type="checkbox" data-sel="'+l.id+'"'+(on?' checked':'')+'><i class="dot" style="background:'+esc(s.color||P[3])+'"></i><span class="x"><span class="s">'+esc(s.name)+(l.dur?' · '+durTxt(l.dur):'')+(l.done?' · выполнено':'')+'</span><span class="tp">'+esc(l.topic)+'</span></span></label>';
+  }
+  return '<div class="note" style="text-align:left;margin-bottom:4px">Отметьте задания и укажите, на сколько дней их сдвинуть. Каждое сдвинется от своей даты. Чтобы перенести назад, введите минус: −2.</div>'+
+   '<div class="stack" style="gap:7px">'+h+'</div>'+
+   '<div class="shbar"><button type="button" class="ib" data-act="lsel-all" aria-label="Выбрать все или снять выбор" style="width:auto;padding:0 10px;font-size:14px">'+(sel.size?'Снять':'Все')+'</button><input id="sh-days" type="number" step="1" class="mono" value="'+(st.ldays||7)+'" aria-label="На сколько дней"><span class="cap">дн.</span>'+
+   '<button class="btn pri" data-act="lshift" id="lshift"'+(sel.size?'':' disabled')+'>'+shiftLabel()+'</button></div>';
+}
+const shiftLabel=()=>{const n=(st.lsel||new Set()).size;return n?'Сдвинуть выбранные ('+n+')':'Отметьте задания'};
 function vLessons(){
   if(st.edit&&st.edit.kind==='les')return vLesson(null);
   if(st.les){const l=st.data.lessons.find(x=>x.id===st.les);if(l&&st.data.subjects.some(s=>s.id===l.subjectId))return vLesson(l);st.les=null}
   if(st.subj){const s=st.data.subjects.find(x=>x.id===st.subj);if(s)return vSubject(s);st.subj=null}
   const list=[...st.data.subjects].sort((a,b)=>(a.order??0)-(b.order??0));
-  if(st.reorder)return '<div class="top"><h1>Порядок предметов</h1><button class="btn-done" data-act="reorder-done">Готово</button></div>'+
+  if(st.reorder&&st.ltab==='shift')return '<div class="top"><h1>Редактирование</h1><button class="btn-done" data-act="reorder-done">Готово</button></div>'+lTabs()+shiftHtml();
+  if(st.reorder)return '<div class="top"><h1>Редактирование</h1><button class="btn-done" data-act="reorder-done">Готово</button></div>'+lTabs()+
    '<div class="note" style="text-align:left;margin-bottom:8px">Перетаскивайте предметы за значок справа. Когда закончите, нажмите «Готово».</div><div class="stack" id="rlist" data-col="subjects">'+
    list.map(f=>{const c=f.color||P[3];return '<div class="subj rrow" data-id="'+f.id+'" style="background:'+esc(c)+';color:'+onC(c)+'"><span class="ico">'+subjIcon(f)+'</span><span class="txt"><span class="nm">'+esc(f.name)+'</span></span><span class="grip" aria-label="Перетащить: '+esc(f.name)+'" role="button" tabindex="0">'+ico('grip')+'</span></div>'}).join('')+'</div>';
-  return '<div class="top"><h1>Уроки</h1>'+(list.length>1?'<button class="ib" data-act="reorder" aria-label="Изменить порядок предметов">'+ico('pencil')+'</button>':'')+'<button class="ib" data-act="new-subj" aria-label="Добавить предмет">'+ico('plus')+'</button></div><div class="stack"><div class="cap">Предметы</div>'+
+  return '<div class="top"><h1>Уроки</h1>'+(list.length?'<button class="ib" data-act="reorder" aria-label="Редактировать: порядок предметов и перенос заданий">'+ico('pencil')+'</button>':'')+'<button class="ib" data-act="new-subj" aria-label="Добавить предмет">'+ico('plus')+'</button></div><div class="stack"><div class="cap">Предметы</div>'+
   (list.length?list.map(s=>{const n=nextLesson(s.id),c=s.color||P[3];return '<button class="subj" style="background:'+esc(c)+';color:'+onC(c)+'" data-act="open-subj" data-id="'+s.id+'" data-hold="edit-subj"><span class="ico">'+subjIcon(s)+'</span><span class="txt"><span class="nm">'+esc(s.name)+'</span><span class="sub">'+(n?'Дальше: '+esc(n.topic):(tasksOf(s.id).length?'Все задания выполнены':'Заданий пока нет'))+'</span></span>'+ico('right')+'</button>'}).join('')+'<div class="note">Удерживайте предмет, чтобы изменить его</div>'
   :'<div class="empty">Добавьте первый предмет кнопкой «+»: например, математику или физику.</div>')+
-  (st.data.lessons.some(l=>l.date&&!l.done)?'<button class="btn" data-act="shift-open" style="border:1px dashed var(--ink);margin-top:6px">Сдвинуть расписание уроков</button>':'')+
   '<label class="btn" for="lesimport" style="border:1px dashed var(--ink);margin-top:6px">Импорт заданий из файла</label><input id="lesimport" type="file" accept=".json,application/json" hidden></div>';
 }
 /* a lesson is a page like a note in «Интересы»: read mode, pencil -> edit mode, saved on «Готово» or «назад» */
@@ -563,17 +592,6 @@ function subjSheet(x,kind){
    '<button class="btn pri" data-act="save-subj">Сохранить</button>'+
    (!n&&!F&&tasksOf(x.id).length&&st.data.subjects.length>1?'<div class="f" style="margin-top:6px"><label for="s-move">Перенести все задания ('+tasksOf(x.id).length+') в другой предмет</label><select id="s-move">'+[...st.data.subjects].filter(o=>o.id!==x.id).sort((a,b)=>(a.order??0)-(b.order??0)).map(o=>'<option value="'+o.id+'">'+esc(o.name)+'</option>').join('')+'</select></div><button class="btn ghost" data-act="move-tasks">Перенести задания</button>':'')+
    (n?'':delBtn(F?'Удалить папку и её записи':'Удалить предмет и его задания')));
-}
-/* move every unfinished dated lesson from a given day onwards by N days */
-const shiftList=(from)=>st.data.lessons.filter(l=>l.date&&!l.done&&l.date>=from&&st.data.subjects.some(s=>s.id===l.subjectId));
-function shiftCap(){const f=val('sh-from'),d=parseInt(val('sh-days'))||0,c=document.getElementById('sh-cap');if(!c)return;const L=shiftList(f);
-  c.textContent=L.length?'Будет сдвинуто уроков: '+L.length+(d?'. Первый: '+dLong(L.map(l=>l.date).sort()[0])+' → '+dLong(ymd(addD(parse(L.map(l=>l.date).sort()[0]),d))):''):'С этой даты невыполненных уроков нет.'}
-function shiftSheet(){
-  openSheet({kind:'shift',id:'shift'},head('Сдвинуть расписание')+
-   '<div class="note" style="text-align:left">Невыполненные уроки с выбранной даты переедут вперёд. Отмеченные выполненными останутся на своих днях.</div>'+
-   '<div class="row2 f"><div><label for="sh-from">Начиная с</label><input id="sh-from" type="date" value="'+ymd(weekStart(parse(today())))+'"></div><div><label for="sh-days">На сколько дней</label><input id="sh-days" inputmode="numeric" class="mono" value="7"></div></div>'+
-   '<div class="cap" id="sh-cap"></div><button class="btn pri" data-act="shift-go">Сдвинуть</button>');
-  shiftCap();
 }
 const isUrl=v=>/^https?:\/\/\S+$/i.test((v||'').trim());
 function lesSheet(l){
@@ -1299,8 +1317,12 @@ document.addEventListener('click',e=>{
    case 'lk-del':if(st.edit)st.edit.links=st.edit.links.filter(l=>l.w!==b.dataset.w);closeSheet();render();break;
    case 'lk-open':noteSheet(b.dataset.w);break;
    case 'lk-note-save':{const l=st.edit&&sheet&&st.edit.links.find(x=>x.w===sheet.w);if(l)l.note=val('lk-note');closeSheet();render();break}
-   case 'reorder':st.reorder=true;st.q='';window.scrollTo(0,0);render();break;
-   case 'reorder-done':st.reorder=false;render();break;
+   case 'reorder':st.reorder=true;st.ltab='order';st.q='';window.scrollTo(0,0);render();break;
+   case 'reorder-done':st.reorder=false;st.ltab='order';st.lsel=new Set();render();break;
+   case 'ltab':st.ltab=b.dataset.t;window.scrollTo(0,0);render();break;
+   case 'lsel-all':{const S=st.lsel||(st.lsel=new Set());if(S.size)S.clear();else st.data.lessons.filter(l=>l.date&&!l.done&&st.data.subjects.some(s=>s.id===l.subjectId)).forEach(l=>S.add(l.id));render();break}
+   case 'lshift':{const d=parseInt(val('sh-days')),S=st.lsel||new Set(),L=st.data.lessons.filter(l=>S.has(l.id)&&l.date);if(!d){toast('Укажите число дней, например 7 или −2');break}if(!L.length)break;
+     st.ldays=d;st.lsel=new Set();commit(L.map(l=>{const{id,u,...r}=l;return['put','lessons',id,{...r,date:ymd(addD(parse(l.date),d))}]}));toast('Сдвинуто заданий: '+L.length+' на '+(d>0?'+':'')+d+' дн.');break}
    case 'open-folder':st.ifolder=b.dataset.id;st.note=null;window.scrollTo(0,0);render();break;
    case 'iback':st.ifolder=null;window.scrollTo(0,0);render();break;
    case 'new-folder':subjSheet(null,'fold');break;
@@ -1356,9 +1378,6 @@ document.addEventListener('click',e=>{
    case 'edit-exp':expSheet(st.data.expenses.find(x=>x.id===b.dataset.id));break;
    case 'cat':sheet.cat=b.dataset.c;b.parentNode.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));break;
    case 'mprev':case 'mnext':{const[y,m]=st.month.split('-').map(Number);const d=new Date(y,m-1+(a==='mprev'?-1:1),1);st.month=ymd(d).slice(0,7);render();break}
-   case 'shift-open':shiftSheet();break;
-   case 'shift-go':{const d=parseInt(val('sh-days'))||0,L=shiftList(val('sh-from'));if(!d||!L.length){toast('Нечего сдвигать');break}
-     closeSheet();commit(L.map(l=>{const{id,u,...r}=l;return['put','lessons',id,{...r,date:ymd(addD(parse(l.date),d))}]}));toast('Перенесено уроков: '+L.length);break}
    case 'move-tasks':{const to=val('s-move'),from=sheet&&sheet.id,L=st.data.lessons.filter(l=>l.subjectId===from),dst=st.data.subjects.find(x=>x.id===to);if(!to||!L.length||!dst)break;
      let n=Math.max(0,...st.data.lessons.filter(l=>l.subjectId===to).map(l=>l.n??0));
      closeSheet();st.subj=to;commit(L.map(l=>{const{id,u,...r}=l;return['put','lessons',id,{...r,subjectId:to,n:++n}]}));toast('Задания перенесены в «'+dst.name+'». Пустой предмет можно удалить.');break}
@@ -1377,7 +1396,6 @@ document.addEventListener('input',e=>{
   if(t.tagName==='TEXTAREA')grow(t);
   if(st.edit){if(id==='n-title')st.edit.title=t.value;else if(id==='n-src')st.edit.source=t.value;else if(t.dataset.blk!=null&&st.edit.blocks[+t.dataset.blk])st.edit.blocks[+t.dataset.blk].v=t.value}
   if(st.edit&&st.edit.kind==='word'){if(id==='w-en'){st.edit.en=t.value;if(!st.edit.wt){const a=autoType(t.value);document.querySelectorAll('#wtseg button').forEach(x=>x.classList.toggle('on',x.dataset.s===a))}}else if(id==='w-ru')st.edit.ru=t.value;else if(id==='w-src')st.edit.source=t.value}
-  if(id==='sh-from'||id==='sh-days')shiftCap();
   if(id==='wsearch'){st.wq=t.value;const r=document.getElementById('wresults');if(r)r.innerHTML=wordsListHtml()}
   if(id==='lk-q'){const r=document.getElementById('lk-res');if(r)r.innerHTML=lkRes(t.value)}
   if(id==='isearch'){st.q=t.value;const r=document.getElementById('iresults');if(r)r.innerHTML=st.q.trim()?searchHtml(st.q):foldersHtml()}
@@ -1393,6 +1411,8 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
   const t=e.target;
+  if(t.dataset&&t.dataset.sel){const S=st.lsel||(st.lsel=new Set());t.checked?S.add(t.dataset.sel):S.delete(t.dataset.sel);t.closest('.srow').classList.toggle('on',t.checked);
+    const b=document.getElementById('lshift');if(b){b.textContent=shiftLabel();b.disabled=!S.size}const a=document.querySelector('[data-act=lsel-all]');if(a)a.textContent=S.size?'Снять':'Все';return}
   if(t.id==='bgfile')uploadImg(t.files[0],id=>{saveCfg({bgAsset:id,bgMode:'photo'});toast('Фон обновлён')});
   if(t.id==='importfile'){importBackup(t.files[0]);t.value=''}
   if(t.id==='lesimport'){importLessons(t.files[0]);t.value=''}
